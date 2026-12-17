@@ -1,0 +1,17 @@
+{
+  "rule_iou": 0.8695116670871929,
+  "net_iou": 0.9263631782399213,
+  "input_mae": 94.04675632975611,
+  "inpaint_mae": 10.735709171694031,
+  "single_mae": 51.73280493987336,
+  "paired_mae": 9.224071579120764,
+  "outside_mae": 0.0044324174485934915,
+  "covered": 0.8353456508724456,
+  "ink_preview": 126.89939079649066,
+  "ink_paired": 36.253839602439946,
+  "clean_mask": 0.0,
+  "n": 60,
+  "ink_n": 30,
+  "better_than_single": 60,
+  "better_than_inpaint": 50
+}
