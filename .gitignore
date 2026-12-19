@@ -7,3 +7,12 @@ data/fingertips/
 data/hands/images/
 data/hands/labels/
 results/*.png
+
+v2data/
+results/v2/*.png
+
+data/hand_v2.csv
+data/osr_split.csv
+real_annotations_v2.json
+results/v2/*.json
+results/v2/*.csv

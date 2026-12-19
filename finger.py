@@ -6,6 +6,7 @@ from torch import nn
 from torch.nn import functional as F
 from networks import ROOT
 from scan import align, defects
+from guard_v2 import guard
 
 SIZE=(128,180)
 def block(c,k):
@@ -32,9 +33,9 @@ def tensor(page):
     rgb=cv2.resize(page,SIZE,interpolation=cv2.INTER_AREA)[:,:,::-1].copy()
     return torch.from_numpy(rgb).permute(2,0,1).float()/255
 
-def load():
+def load(version="v1"):
     net=FingerNet()
-    net.load_state_dict(torch.load(ROOT/'models/finger.pt',map_location='cpu',weights_only=True))
+    net.load_state_dict(torch.load(ROOT/'models'/dict(v1='finger.pt',v2='finger_v2.pt',template='finger_template.pt')[version],map_location='cpu',weights_only=True))
     return net.eval()
 
 @torch.inference_mode()
@@ -43,7 +44,7 @@ def mask(page,net):
     pred=torch.sigmoid(net(tensor(page)[None]))[0,0].numpy()
     return np.uint8(cv2.resize(pred,page.shape[1::-1])>=0.5)*255
 
-def recover(page,net,reference=None):
+def recover(page,net,reference=None,check=False):
     pred=mask(page,net)
     # A small buffer reduces seams from fractional pixels at the finger boundary.
     region=cv2.dilate(pred,np.ones((5,5),np.uint8))
@@ -63,9 +64,10 @@ def recover(page,net,reference=None):
     if aligned is not None:
         other,valid=aligned
         bad=cv2.dilate(mask(other,net),np.ones((7,7),np.uint8))
-        glare=defects(other)[1]
-        used=(region>0)&(bad==0)&(valid==255)&(glare==0)&(other.min(2)<248)
-        restored[used]=other[used]
+        if not check or guard(page,other,valid,region,bad):
+            glare=defects(other)[1]
+            used=(region>0)&(bad==0)&(valid==255)&(glare==0)&(other.min(2)<248)
+            restored[used]=other[used]
     missing=(region>0)&~used&~fill
     overlay=page.copy()
     for area,color in [(region>0,(35,126,245)),(used,(135,162,10))]:

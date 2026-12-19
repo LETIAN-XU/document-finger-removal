@@ -3,7 +3,7 @@ import argparse,base64,json,platform,time,hashlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 import cv2,numpy as np,torch
-from finger import load,recover,ROOT
+from finger import load,recover,ROOT,mask
 from scan import locate,rectify
 from networks import load_models
 
@@ -14,16 +14,44 @@ def decode(value):
     if im is None or min(im.shape[:2])<60 or im.shape[0]*im.shape[1]>16000000:raise ValueError('Invalid image')
     return im
 
-def infer(page,ref=None,auto=False):
+def manual_margin(page,point):
+    # An explicit, separate operation. Do not treat user confirmation as ground truth.
+    h,w=page.shape[:2]
+    x,y=point
+    if not (0<=x<1 and 0<=y<1):raise ValueError()
+    m=mask(page,None)
+    _,labels=cv2.connectedComponents(m)
+    key=labels[int(y*h),int(x*w)]
+    if not key:return None
+    select=labels==key
+    if select.mean()>.06:return None
+    region=cv2.dilate(np.uint8(select)*255,np.ones((5,5),np.uint8))
+    scan=cv2.inpaint(page,region,4,cv2.INPAINT_TELEA)
+    scan[region==0]=page[region==0]
+    return scan,region
+
+def infer(page,ref=None,auto=False,point=None):
     start=time.perf_counter()
     if auto:
         def scan(im):return rectify(im,locate(im,corner)[0])
         page=scan(page)
         if ref is not None:ref=scan(ref)
-    res=recover(page,net,ref)
+    res=recover(page,net,ref,check=True)
+    mode='auto'
+    if point is not None and ref is None:
+        corrected=manual_margin(page,point)
+        if corrected is None:mode='miss'
+        else:
+            mode='manual'
+            scan,area=corrected
+            res['scan']=scan
+            res['margin']=area
+            res['unresolved']=cv2.bitwise_and(res['mask'],cv2.bitwise_not(area))
+            res['overlay']=page.copy()
+            res['overlay'][area>0]=np.uint8(.42*page[area>0]+.58*np.array([35,126,245]))
     res['page']=page
     if ref is not None:res['ref']=ref
-    meta=dict(seconds=round(time.perf_counter()-start,3),device=platform.system()+' / CPU',
+    meta=dict(mode=mode,seconds=round(time.perf_counter()-start,3),device=platform.system()+' / CPU',
               id=hashlib.sha256(page.tobytes()).hexdigest()[:10],
               **{k:int(np.count_nonzero(res[k])) for k in ['mask','used','unresolved','margin']})
     print(json.dumps(meta),flush=True)
@@ -44,7 +72,7 @@ class Handler(BaseHTTPRequestHandler):
             n=int(self.headers['Content-Length'])
             if not 0<n<=32000000:raise ValueError()
             data=json.loads(self.rfile.read(n))
-            value=infer(decode(data['page']),decode(data['ref']) if data.get('ref') else None,data.get('auto'))
+            value=infer(decode(data['page']),decode(data['ref']) if data.get('ref') else None,data.get('auto'),data.get('point'))
             self.send(json.dumps(value).encode(),'application/json')
         except (ValueError,KeyError,TypeError,IndexError,cv2.error):self.send_error(400)
 if __name__=='__main__':
@@ -52,6 +80,6 @@ if __name__=='__main__':
     parser.add_argument('--port',type=int,default=8765)
     args=parser.parse_args()
     cv2.setNumThreads(1);torch.set_num_threads(2)
-    net=load();corner,_=load_models()
-    print(f'http://127.0.0.1:{args.port}  FingerNet / CPU',flush=True)
+    net=load("v2");corner,_=load_models()
+    print(f'http://127.0.0.1:{args.port}  FingerNet V2 / CPU',flush=True)
     HTTPServer(('127.0.0.1',args.port),Handler).serve_forever()
