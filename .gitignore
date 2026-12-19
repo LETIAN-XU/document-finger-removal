@@ -19,3 +19,8 @@ results/v2/*.csv
 
 results/v3/
 data/negative_v3.json
+results/v4/*
+!results/v4/partial.pt
+!results/v4/replay.pt
+models/big-lama.pt
+models/big-lama.part
