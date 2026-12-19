@@ -41,6 +41,7 @@ def load(version="v1"):
 @torch.inference_mode()
 def mask(page,net):
     if net is None:return defects(page)[0]
+    if hasattr(net,'predict'):return net.predict(page)
     pred=torch.sigmoid(net(tensor(page)[None]))[0,0].numpy()
     return np.uint8(cv2.resize(pred,page.shape[1::-1])>=0.5)*255
 

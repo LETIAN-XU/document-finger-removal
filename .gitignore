@@ -16,3 +16,6 @@ data/osr_split.csv
 real_annotations_v2.json
 results/v2/*.json
 results/v2/*.csv
+
+results/v3/
+data/negative_v3.json

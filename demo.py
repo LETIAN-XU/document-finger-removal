@@ -30,13 +30,14 @@ def manual_margin(page,point):
     scan[region==0]=page[region==0]
     return scan,region
 
-def infer(page,ref=None,auto=False,point=None):
+def infer(page,ref=None,auto=False,point=None,version="v2"):
     start=time.perf_counter()
     if auto:
         def scan(im):return rectify(im,locate(im,corner)[0])
         page=scan(page)
         if ref is not None:ref=scan(ref)
-    res=recover(page,net,ref,check=True)
+    if version not in ('v2','v3'):raise ValueError()
+    res=recover(page,edge if version=='v3' else net,ref,check=True)
     mode='auto'
     if point is not None and ref is None:
         corrected=manual_margin(page,point)
@@ -51,7 +52,7 @@ def infer(page,ref=None,auto=False,point=None):
             res['overlay'][area>0]=np.uint8(.42*page[area>0]+.58*np.array([35,126,245]))
     res['page']=page
     if ref is not None:res['ref']=ref
-    meta=dict(mode=mode,seconds=round(time.perf_counter()-start,3),device=platform.system()+' / CPU',
+    meta=dict(model=version,mode=mode,seconds=round(time.perf_counter()-start,3),device=platform.system()+' / CPU',
               id=hashlib.sha256(page.tobytes()).hexdigest()[:10],
               **{k:int(np.count_nonzero(res[k])) for k in ['mask','used','unresolved','margin']})
     print(json.dumps(meta),flush=True)
@@ -72,7 +73,7 @@ class Handler(BaseHTTPRequestHandler):
             n=int(self.headers['Content-Length'])
             if not 0<n<=32000000:raise ValueError()
             data=json.loads(self.rfile.read(n))
-            value=infer(decode(data['page']),decode(data['ref']) if data.get('ref') else None,data.get('auto'),data.get('point'))
+            value=infer(decode(data['page']),decode(data['ref']) if data.get('ref') else None,data.get('auto'),data.get('point'),data.get('model','v2'))
             self.send(json.dumps(value).encode(),'application/json')
         except (ValueError,KeyError,TypeError,IndexError,cv2.error):self.send_error(400)
 if __name__=='__main__':
@@ -80,6 +81,8 @@ if __name__=='__main__':
     parser.add_argument('--port',type=int,default=8765)
     args=parser.parse_args()
     cv2.setNumThreads(1);torch.set_num_threads(2)
+    from edge_v3 import load_edge
+    edge=load_edge()
     net=load("v2");corner,_=load_models()
-    print(f'http://127.0.0.1:{args.port}  FingerNet V2 / CPU',flush=True)
+    print(f'http://127.0.0.1:{args.port}  FingerNet V2 + MobileNetV3 / CPU',flush=True)
     HTTPServer(('127.0.0.1',args.port),Handler).serve_forever()

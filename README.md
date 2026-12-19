@@ -23,7 +23,33 @@ python demo.py
 4. 对自己的照片可启用“先拉正纸页”。单帧运行后，确定手指仅覆盖空白时，点“点选空白页边”并点击左图的指尖。该独立辅助操作使用肤色连通域加边界膨胀和 Telea 填补，只处理点选位置，可能擦掉字。重新运行退出辅助模式。自动评测不使用点选。
 5. 录像的两张真实照片为 FairScan 466、167，使用官方四角拉正。按下方命令导出后，在浏览器导入 `v2data/real/466_rectified.png` 等文件，不再勾选拉正。466 的指尖在左边中部偏上。图像来源及改编见[实拍说明](results/v2/real_protocol.md)。
 
-## 可复查的实验
+## 第三版实验
+
+右上角可切换为 **V3 · MobileNetV3 页边筛选**。默认保留 V2，方便对照原演示。发布的 V3 采用 256×352 输入，冻结 torchvision MobileNetV3-Small 的 ImageNet 特征，拼接多尺度特征和颜色，由卷积分割头输出概率，再筛选贴边且面积合理的连通区域。该先验可能漏掉不接触页边的手。
+
+|合成任务，各 120 组|直接第二张|按 V2 掩膜面积择优|V2 融合|V3 融合|干净图|
+|---|---:|---:|---:|---:|---:|
+|一个编号完整读对|91|66|68|85|89|
+|两个编号同时读对|1|1|47|59|62|
+
+每个编号四位数字，使用预先指定窗口。第一组的目标始终在第二张露出，第二组的两张照片各遮挡不同编号。第二组的 V3 字符错误率为 9.27%。合成数字实验无法说明真实中文全文识别率。
+
+在已查看的 FairScan 19 张正例上，高分辨率版筛选前后平均 IoU 为 11.85% 和 20.82%，筛选后召回率 77.71%。小图版 IoU 为 22.26%，肤色规则为 21.30%。另筛选 41 张无明显手指页，V2 和 V3 的平均误报面积为 4.40% 和 0.23%，出现任何误报的页面分别为 34 和 17 张。粗标、重复场景和数量均限制外推。
+
+复用下方 V2 数据准备流程。演示无需训练或附录。复测 FairScan 时先解压课程包实验附录至仓库根目录。训练从 torchvision 获取预训练权重，会覆盖同名模型。可跳过训练，直接用仓库中的两个 V3 权重。运行前准备 OSR、指尖素材和对应清单。
+
+```bash
+python train_edge.py                 # 可选，两档尺寸各 10 轮
+python eval_edge.py v2data/fair.zip
+python negatives_v3.py v2data/fair.zip
+python adapt_v3.py v2data/fair.zip   # 六折探索，仅微调分割头
+python pairs_v3.py                   # 需要 Tesseract eng
+python pairs_v3.py --edge
+```
+
+结果写入 results/v3。微调按 18 个书页组整组留出，每折 3 组，三个种子的正例 IoU 约 30%。这些折内模型并未部署，结果不能当成全新独立测试。源码见 [分割模型](edge_v3.py)、[训练](train_edge.py) 和 [双帧对照](pairs_v3.py)。
+
+## 第二版实验
 
 两次 2,400 张训练仅改变训练底图。固定随机种子、指尖位置、增强和混合验证集，模型结构相同。训练来源为 800 个指尖，验证 120 个，测试 240 个。训练包含 400 张无手指、1,600 张单指及 400 张叠加第二个指尖的图。混合版一半用 OSR，一半用程序排版。AdamW，学习率 0.003，批量 16，BCE + Dice，10 轮，种子 41。主模型验证最高为第 9 轮 94.58%，在低分辨率标签上计算。正式分割在原尺寸按页计算。仅一个随机种子，不能估计训练波动。
 
@@ -65,7 +91,7 @@ python diagnose_v2.py v2data/fair.zip
 
 - [Ultralytics Hand Keypoints](https://docs.ultralytics.com/datasets/pose/hand-keypoints/) 以关节方向和 GrabCut 提取指尖。排除旧版文件名与相同文件哈希，随机抽 1,400 张，1,283 个通过面积筛选，保留 123 个不用。清单未按人物去重。
 - [OSR](https://github.com/BingshuCV/DocumentShadowRemoval)，Wang 与 Chen，Local Water-Filling Algorithm for Shadow Detection and Removal of Document Images，Sensors 2020。按文档编号划为 15、4、4 个，目标底图 155、58、24 张。
-- [FairScan v2.1](https://github.com/pynicolas/fairscan-dataset/releases/tag/v2.1)，pynicolas。原图、四角及本项目的手指粗标改编按 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) 共享。真实照片不纳入模型训练。原始数据使用遵循各上游条款。
+- [FairScan v2.1](https://github.com/pynicolas/fairscan-dataset/releases/tag/v2.1)，pynicolas。原图、四角及本项目的手指粗标改编按 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) 共享。发布权重未使用 FairScan 拟合。分组微调仅用于探索，不发布折内模型。原始数据使用遵循各上游条款。
 - 可选识边沿用 [SmartDoc](https://zenodo.org/records/1230218) 与 MobileNetV3。原始 SmartDoc 为视频，旧项目每 16 帧抽取一帧，共 1,625 帧，不计入本研究的手指样本。
 
 旧版补充核查可运行 `python check_v1.py`。同页 623、626 的新版复测见 results/v2/legacy.csv。
