@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>书页去手指与文档修复 · V6</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5f2;color:#182f31;font:16px/1.5 -apple-system,"PingFang SC",sans-serif}
+main{max-width:1560px;margin:auto;padding:26px 4vw}header,aside,footer,.tools,.tabs{display:flex;align-items:center;gap:12px;flex-wrap:wrap}h1{margin:0;font-size:28px;letter-spacing:1px}
+small,#meta{font-size:14px;color:#496663}.push{margin-left:auto}button,a,label{font:inherit;cursor:pointer;border:1px solid #ccd8d1;background:white;padding:9px 15px;border-radius:8px;color:inherit;text-decoration:none}
+button:hover,label:hover,a:hover{border-color:#177366}.action,.on{background:#106758;border-color:#106758;color:white}input,[hidden]{display:none!important}
+.tools{margin:22px 0 12px}section{display:grid;grid-template-columns:1fr 1fr;gap:18px}article{background:white;border-radius:12px;overflow:hidden;border:1px solid #dce3df}
+h2{margin:12px 18px;font-size:17px}article img{object-fit:contain;width:100%;height:clamp(320px,calc(100vh - 350px),780px);display:block;background:#e6ebe7;cursor:zoom-in}
+article img:not([src]){visibility:hidden}.tabs{gap:5px}.tabs button{font-size:15px;padding:7px 13px}aside{margin:14px 0;color:#224f4b}#meta{margin-left:auto}#guess{background:#e6f2fa;color:#155476;padding:10px 14px;border-radius:8px;margin:8px 0}footer{margin-top:13px}dialog{max-width:96vw;width:94vw;border:none;border-radius:12px;padding:12px}dialog img{display:block;max-width:100%;margin:auto;max-height:88vh;cursor:zoom-out}dialog::backdrop{background:#0b2327d9}
+@media(max-width:760px){section{grid-template-columns:1fr}main{padding:18px}article img{height:38vh}.push{margin:0}h1{font-size:24px}}
+h1{font-size:25px}.tools{gap:8px}.tabs{gap:4px}label,button,a{font-size:15px;padding:9px 12px}.tabs button{padding:7px 10px}
+@media(min-width:761px){article img{height:clamp(300px,calc(100vh - 395px),780px)}}
+</style>
+<main>
+<header><h1>书页去手指与文档修复</h1><small>V6　补字与文档修复实验版</small><small class="push">本机处理　·　PyTorch CPU</small></header>
+<div class="tools"><label class="action">导入照片并自动处理<input id="upload" type="file" accept="image/*"></label><button id="example">合成样例 · 右侧留白</button><button id="textExample">合成样例 · 左侧遮字</button>
+<div class="tabs push" id="tabs" hidden><button data-k="final" class="on">去手指与补字</button><button data-k="scan">文档修复</button><button data-k="paper">只补纸面</button><button data-k="overlay">处理范围</button><button data-k="mask">分割掩膜</button></div></div>
+<section><article><h2 id="sourceTitle">原始照片</h2><img id="source" alt="原图"></article><article><h2 id="title">去手指与补字</h2><img id="output" alt="处理结果"></article></section>
+<aside><span id="status">导入书页照片后自动运行，不需要框选。点击图片可放大。</span><span id="meta"></span></aside>
+<div id="guess" hidden></div>
+<footer><small>蓝色为推测或匹配的笔画，请核对原书。</small><a id="scanSave" class="push" hidden download="document-enhanced.png">下载修复文档</a><a id="plain" hidden download="paper.png">下载纸面版</a><a id="save" class="action" hidden download="book-estimated.png">下载补字版</a></footer>
+</main>
+<dialog id="zoom"><img id="large" alt="放大查看"></dialog>
+<script>
+const $=id=>document.getElementById(id);let result,step=0;
+const tabs=[...document.querySelectorAll('[data-k]')];
+function view(t){$('status').textContent=t.dataset.k==='scan'?result.detail+'。'+result.message:result.message;tabs.forEach(b=>b.classList.toggle('on',b===t));$('title').textContent=t.textContent;$('output').src=result.images[t.dataset.k]}
+tabs.forEach(b=>b.onclick=()=>view(b));
+async function processPhoto(file,caption="原始照片"){
+ const id=++step;
+ for(let n of ['scanSave','plain','save','tabs','guess'])$(n).hidden=true;
+ $('source').removeAttribute('src');$('sourceTitle').textContent=caption;
+ $('output').removeAttribute('src');$('meta').textContent='';$('title').textContent='正在处理…';$('status').textContent='正在去除手指、匹配文字并修复文档…';
+ try{
+ if(typeof file==='string'){
+  const response=await fetch(file,{cache:'no-store'});
+  if(!response.ok)throw Error();
+  file=await response.blob();
+ }
+ const page=await new Promise((ok,bad)=>{let f=new FileReader();f.onload=()=>ok(f.result);f.onerror=bad;f.readAsDataURL(file)});
+ if(id!==step)return;$('source').src=page;
+ const r=await fetch('/infer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({page})});
+ if(!r.ok)throw Error();const response=await r.json();if(id!==step)return;result=response;
+ view(tabs[0]);$('status').textContent=result.message;$('meta').textContent=result.pixels.toLocaleString()+' 个处理像素　·　'+result.seconds+' 秒';
+ $('guess').hidden=!result.rows.length;$('guess').textContent=result.rows.map(x=>x.method==='repeat'?'同页匹配　'+x.word:'识别上下文　'+x.left+'【'+x.word+'】'+x.right+(x.paint?'　（推测）':'　（未写入）')).join('　/　');
+ for(let n of ['scanSave','plain','save','tabs'])$(n).hidden=false;
+ $('scanSave').href=result.images.scan;$('plain').href=result.images.paper;$('save').href=result.images.final;
+ }catch(e){if(id===step){$('title').textContent='未完成';$('status').textContent='请检查服务，或改用 1600 万像素以内的 JPG、PNG。'}}
+}
+$('upload').onchange=e=>{const f=e.target.files[0];if(f)processPhoto(f);e.target.value=''};
+$('example').onclick=()=>processPhoto('/example-margin','合成输入 626 · 右侧中部有手指');
+$('textExample').onclick=()=>processPhoto('/example','合成输入 623 · 左上方有手指');
+for(let k of ['source','output'])$(k).onclick=()=>{if($(k).src){$('large').src=$(k).src;$('zoom').showModal()}};
+$('zoom').onclick=()=>$('zoom').close();
+</script></html>
