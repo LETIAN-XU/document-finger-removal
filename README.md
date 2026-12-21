@@ -1,6 +1,6 @@
 # 单张文档照片自动去手指与文字修复
 
-[打开本机演示页](http://127.0.0.1:8768/)　·　[查看演示视频目录](demo/)　·　[运行说明](#运行)
+[打开本机演示页](http://127.0.0.1:8768/)　·　[下载完整实录 MP4](https://github.com/LETIAN-XU/document-finger-removal/releases/download/v7-demo/demo.mp4)　·　[原始 MOV 与视频说明](demo/)　·　[运行说明](#运行)
 
 先在自己的电脑上启动下方服务，再点击「打开本机演示页」。GitHub 只托管代码和视频，演示页使用访问者本机的 Python 进程。照片只在本机处理，无需传到 GitHub。
 
