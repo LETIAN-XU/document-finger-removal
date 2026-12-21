@@ -24,3 +24,6 @@ results/v4/*
 !results/v4/replay.pt
 models/big-lama.pt
 models/big-lama.part
+
+models/zh_bert/
+models/readpage

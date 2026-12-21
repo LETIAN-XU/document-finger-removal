@@ -20,5 +20,5 @@ def main():
         tmp.replace(p)
     if sys.platform=='darwin' and shutil.which('swiftc'):
         subprocess.run(['swiftc',str(ROOT/'ReadPage.swift'),'-o',str(ROOT/'models/readpage')],check=True)
-    print('Chinese BERT verified. Start demo_v6.py.')
+    print('Chinese BERT verified. Start demo_v7.py.')
 if __name__=='__main__':main()
